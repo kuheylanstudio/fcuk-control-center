@@ -128,6 +128,19 @@ function Invoke-Quiet([string]$exe, [string[]]$argv) {
 # yazılımına, sürücüsüne, hizmetine ya da IFEO kaydına dokunmaz: Armoury Crate, Lenovo Vantage, MSI Center, Dell/
 # Alienware, HP Omen, Acer NitroSense ve diğer Control Center türevleri olduğu gibi çalışmaya devam eder.
 function Get-Clevo { return [bool](Get-PnpDevice -PresentOnly -InstanceId 'ACPI\CLV*' -ErrorAction SilentlyContinue) }
+# Uniwill (Tongfang) tabanlı Monster modelleri (ör. Abra A7 V11.x): ACPI\UNIW* aygıtı takılıdır, üreticinin uygulaması
+# "Monster Kontrol Merkezi" (GCUBridge hizmeti) olur. Bu sürümde Uniwill denetleyici desteği yok: yalnızca tanınır,
+# hiçbir Uniwill bileşenine dokunulmaz ve denetleyiciye komut gönderilmez.
+function Get-Uniwill { return [bool](Get-PnpDevice -PresentOnly -InstanceId 'ACPI\UNIW*' -ErrorAction SilentlyContinue) }
+
+# Windows 11 Akıllı Uygulama Denetimi (Smart App Control): 0 kapalı, 1 açık (imzasız/itibarı olmayan uygulamaları
+# engeller), 2 değerlendirme (engellemez). Kurulum bunu yalnızca OKUR; kapatmak kullanıcının kararıdır (kapatılınca
+# Windows sıfırlanmadan yeniden açılamaz).
+function Get-SmartAppControl {
+    try { return [int](Get-ItemProperty 'HKLM:\SYSTEM\CurrentControlSet\Control\CI\Policy' -Name VerifiedAndReputablePolicyState -ErrorAction Stop).VerifiedAndReputablePolicyState }
+    catch { return 0 }
+}
+$SacMesaj = "Windows'un Akıllı Uygulama Denetimi (Smart App Control) açık ve imzasız uygulamaları engelliyor; FCUK Control Center şu an imzasız olduğu için bu bilgisayarda çalıştırılamaz. Seçenekler: Windows Güvenliği > Uygulama ve tarayıcı denetimi > Akıllı Uygulama Denetimi ayarları > Kapalı (dikkat: kapatıldıktan sonra Windows sıfırlanmadan yeniden açılamaz) ya da imzalı bir sürüm çıkana kadar beklemek."
 
 # ---------------------------------------------------------------------------- cihaz tespiti
 # Tek setup.exe her modele kurulur; kurulum bilgisayarın hangi denetleyici arayüzünü taşıdığını DONANIMDAN tespit
@@ -146,6 +159,10 @@ function Get-Clevo { return [bool](Get-PnpDevice -PresentOnly -InstanceId 'ACPI\
 $Markalar = [ordered]@{
     clevo     = @{ Ad = 'Clevo / Monster';        Sinif = $null;                   Uretici = $null;               Model = $null
                    Uygulama = $null; Kur = $null }
+    # Uniwill: Get-Cihaz'da ACPI\UNIW aygıtıyla seçilir (Sinif/Uretici döngüsüne girmez)
+    uniwill   = @{ Ad = 'Monster (Uniwill tabanlı)'; Sinif = $null;                Uretici = $null;               Model = $null
+                   Arayuz = 'Uniwill ACPI\UNIW (bu sürümde desteklenmiyor)'
+                   Uygulama = 'Monster Kontrol Merkezi|GCUBridge|Uniwill|Control Center'; Kur = $null }
     alienware = @{ Ad = 'Alienware / Dell G';     Sinif = 'AWCCWmiMethodFunction'; Uretici = 'Alienware|Dell';    Model = $null
                    Uygulama = 'Alienware Command Center|AWCC|Alienware Update'; Kur = $null }
     asus      = @{ Ad = 'Asus ROG / TUF';         Sinif = 'AsusAtkWmi_WMNB';       Uretici = '^\s*ASUSTeK';       Model = $null
@@ -175,7 +192,8 @@ function Test-WmiSinif([string]$name) {
 }
 function Get-Cihaz {
     if (Get-Clevo) { return 'clevo' }
-    $cs = Get-CimInstance Win32_ComputerSystem -ErrorAction SilentlyContinue
+    if (Get-Uniwill) { return 'uniwill' }
+    $cs =Get-CimInstance Win32_ComputerSystem -ErrorAction SilentlyContinue
     $uretici = "$($cs.Manufacturer)"
     # Lenovo'da Model makine tipidir (82JW); "Legion" SystemFamily ya da ürün sürümünde (SystemVersion) geçer
     $csp = Get-CimInstance Win32_ComputerSystemProduct -ErrorAction SilentlyContinue
@@ -217,10 +235,14 @@ function Show-Marka([string]$kind) {
     }
     $arayuz = if ($m.Sinif) { "root\wmi $($m.Sinif)" } else { $m.Arayuz }
     Info "Cihaz: $($m.Ad) (denetleyici arayüzü: $arayuz)"
+    if ($kind -eq 'uniwill') {
+        Info 'Uniwill denetleyici desteği bu sürümde yok: fan eğrisi, denetleyici güç modu, klavye RGB ve Fn tuşları arayüzde "kullanılamaz" görünür, denetleyiciye hiçbir komut gönderilmez'
+        Info 'Çalışacak: canlı izleme, işlemci ve ekran kartı ayarları, performans profilleri (işlemci / ekran kartı / ekran), ses ve ekran'
+    }
     Info 'Yalnızca bu cihaza ait adımlar uygulanır: Monster/Clevo bileşenleri kurulmaz, hiçbir üretici yazılımı kaldırılmaz'
     $apps = @(Get-UreticiUygulamasi $kind)
     foreach ($a in $apps) { Info "Üretici yazılımı (DOKUNULMAYACAK): $a" }
-    if ($apps.Count) {
+    if ($apps.Count -and $kind -ne 'uniwill') {  # Uniwill'de denetleyiciye yazılmadığı için çakışma olmaz
         Info 'Üretici yazılımı da fan / güç modu / klavye ışığı ayarlıyorsa son ayarlayanın değeri geçerli olur; çakışma görürseniz o yazılımdaki aynı ayarı kapatın'
     }
 }
@@ -491,6 +513,10 @@ function Restore-Drivers($before) {
 if ($Mode -eq 'Report') {
     $cs = Get-CimInstance Win32_ComputerSystem
     Info ("Bilgisayar: $($cs.Manufacturer) $($cs.Model)")
+    if ((Get-SmartAppControl) -eq 1 -and $Payload -and (Test-Path (Join-Path $Payload 'FCUKControlCenter.exe')) -and
+        (Get-AuthenticodeSignature -LiteralPath (Join-Path $Payload 'FCUKControlCenter.exe')).Status -ne 'Valid') {
+        Warn $SacMesaj
+    }
     $cihaz = Get-Cihaz
     if ($cihaz -ne 'clevo') {
         $script:StdOut.WriteLine("CIHAZ|$cihaz")
@@ -575,6 +601,12 @@ try {
     $cs = Get-CimInstance Win32_ComputerSystem
     Info ("Bilgisayar: $($cs.Manufacturer) $($cs.Model)")
     Info ("Tespit edilen cihaz: " + $Markalar[$cihaz].Ad + " - kurulum buna göre yapılıyor")
+    # Akıllı Uygulama Denetimi açıksa ve uygulama geçerli imzalı değilse Windows onu çalıştırmaz: hiçbir şeye
+    # dokunmadan, dosya kopyalamadan önce dur (yoksa kurulum yarıda kalır, eski sürüm kapatılmış olurdu).
+    if ((Get-SmartAppControl) -eq 1 -and
+        (Get-AuthenticodeSignature -LiteralPath (Join-Path $Payload 'FCUKControlCenter.exe')).Status -ne 'Valid') {
+        throw "$SacMesaj Hiçbir şey değiştirilmedi."
+    }
 
     if ($RestorePoint) {
         Step 'Sistem geri yükleme noktası oluşturuluyor'
@@ -663,7 +695,14 @@ try {
 
     Step 'Windows açılış görevleri kuruluyor (motor yönetici, tepsi normal yetki)'
     # Sonuc, kullanicinin yazabildigi bir dosyadan degil surecin cikis kodundan okunur
-    $p = Start-Process $Exe -ArgumentList '--install-task' -WorkingDirectory $Dest -Wait -PassThru
+    try { $p = Start-Process $Exe -ArgumentList '--install-task' -WorkingDirectory $Dest -Wait -PassThru -ErrorAction Stop }
+    catch {
+        # Uygulama Denetimi / WDAC ilkesi (Akıllı Uygulama Denetimi dahil) dosyayı engelledi
+        if ("$($_.Exception.Message)" -match 'Uygulama Denetimi|Application Control|App Control|0x800711C7|ilke') {
+            throw "$SacMesaj (Windows'un iletisi: $($_.Exception.Message.Trim()))"
+        }
+        throw
+    }
     if ($p.ExitCode -ne 0) { throw "Görevler kurulamadı (çıkış $($p.ExitCode)); ayrıntı: $(Join-Path $Veri 'crash.log')" }
     foreach ($t in $Tasks) { if (-not (Get-ScheduledTask -TaskName $t -ErrorAction SilentlyContinue)) { throw "Görev yok: $t" } }
     Ok "Görevler: $($Tasks -join ', ')"
@@ -758,7 +797,7 @@ try {
         Info 'Yeniden başlatma gerekli: sürücü, hizmet ve Fn tuşu değişiklikleri için kurulumdan sonra bilgisayarı yeniden başlatın'
     } else {
         Ok 'Bu bilgisayarın kendi Control Center / üretici uygulamasına dokunulmadı; ikisi birlikte çalışır'
-        if ($cihaz -eq 'diger') { Info 'Fan eğrisi, denetleyici güç modu ve klavye RGB bu bilgisayarda yok: arayüzde "kullanılamaz" görünür, donanıma komut gönderilmez' }
+        if ($cihaz -in 'diger', 'uniwill') { Info 'Fan eğrisi, denetleyici güç modu ve klavye RGB bu bilgisayarda yok: arayüzde "kullanılamaz" görünür, donanıma komut gönderilmez' }
         Info "Kayıt: $LogFile"
     }
 } catch {

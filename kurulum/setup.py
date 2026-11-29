@@ -41,6 +41,7 @@ def version():
 
 # kurulum.ps1'in tespit ettiği cihaz -> (görünen ad, üreticinin kendi uygulaması)
 MARKA = {
+    "uniwill": ("Monster (Uniwill tabanlı)", "Monster Kontrol Merkezi"),
     "alienware": ("Alienware / Dell G", "Alienware Command Center"),
     "asus": ("Asus ROG / TUF", "Armoury Crate"),
     "ideapad": ("Lenovo IdeaPad", "Lenovo Vantage"),
@@ -54,6 +55,12 @@ MARKA = {
 
 def device_text(kind):
     """Clevo dışı bir cihaz için kurulum penceresindeki açıklama."""
+    if kind == "uniwill":
+        return ("Bu bilgisayar Uniwill tabanlı bir Monster olarak tespit edildi (Monster Kontrol Merkezi / GCUBridge). "
+                "Bu sürüm Uniwill denetleyicisini henüz desteklemiyor: kurulum Monster Kontrol Merkezi'ne, sürücülerine "
+                "ve hizmetlerine dokunmaz, hiçbir şey kaldırılmaz; ikisi birlikte çalışır. Fan eğrisi, denetleyici güç "
+                "modu, klavye RGB ve Fn tuşları arayüzde 'kullanılamaz' görünür ve denetleyiciye komut gönderilmez; "
+                "bunlar için Monster Kontrol Merkezi'ni kullanmaya devam edin.")
     if kind in MARKA:
         name, app = MARKA[kind]
         return ("Bu bilgisayar %s olarak tespit edildi. Kurulum yalnızca bu cihaza ait adımları uygular: Monster/Clevo "
@@ -72,8 +79,9 @@ def run_script(mode, on_line, launch=True, restore=False, guard=None):
     guard: eski Control Center'ın geri yüklenmesini engelle (True/False); None önceki seçimi korur."""
     cmd = ["powershell.exe", "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-File", SCRIPT,
            "-Mode", mode, "-Version", version()]
-    if mode == "Install":
+    if mode in ("Install", "Report"):  # Report: Akıllı Uygulama Denetimi uyarısı için uygulamanın imzasına bakar
         cmd += ["-Payload", PAYLOAD]
+    if mode == "Install":
         if not launch:
             cmd.append("-NoLaunch")
         if restore:
