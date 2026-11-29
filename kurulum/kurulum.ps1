@@ -129,8 +129,8 @@ function Invoke-Quiet([string]$exe, [string[]]$argv) {
 # Alienware, HP Omen, Acer NitroSense ve diğer Control Center türevleri olduğu gibi çalışmaya devam eder.
 function Get-Clevo { return [bool](Get-PnpDevice -PresentOnly -InstanceId 'ACPI\CLV*' -ErrorAction SilentlyContinue) }
 # Uniwill (Tongfang) tabanlı Monster modelleri (ör. Abra A7 V11.x): ACPI\UNIW* aygıtı takılıdır, üreticinin uygulaması
-# "Monster Kontrol Merkezi" (GCUBridge hizmeti) olur. Bu sürümde Uniwill denetleyici desteği yok: yalnızca tanınır,
-# hiçbir Uniwill bileşenine dokunulmaz ve denetleyiciye komut gönderilmez.
+# "Monster Kontrol Merkezi" (GCUBridge hizmeti) olur. Kurulum hiçbir Uniwill bileşenine dokunmaz; güç modunu
+# uygulama (uniwill.py) yalnızca doğrulanmış kartta yazar.
 function Get-Uniwill { return [bool](Get-PnpDevice -PresentOnly -InstanceId 'ACPI\UNIW*' -ErrorAction SilentlyContinue) }
 
 # Windows 11 Akıllı Uygulama Denetimi (Smart App Control): 0 kapalı, 1 açık (imzasız/itibarı olmayan uygulamaları
@@ -159,9 +159,10 @@ $SacMesaj = "Windows'un Akıllı Uygulama Denetimi (Smart App Control) açık ve
 $Markalar = [ordered]@{
     clevo     = @{ Ad = 'Clevo / Monster';        Sinif = $null;                   Uretici = $null;               Model = $null
                    Uygulama = $null; Kur = $null }
-    # Uniwill: Get-Cihaz'da ACPI\UNIW aygıtıyla seçilir (Sinif/Uretici döngüsüne girmez)
+    # Uniwill: Get-Cihaz'da ACPI\UNIW aygıtıyla seçilir (Sinif/Uretici döngüsüne girmez). Uygulama (uniwill.py)
+    # ayrıca üreticinin MONSTER olmasını ve kart kimliğinin doğrulanmış olmasını ister.
     uniwill   = @{ Ad = 'Monster (Uniwill tabanlı)'; Sinif = $null;                Uretici = $null;               Model = $null
-                   Arayuz = 'Uniwill ACPI\UNIW (bu sürümde desteklenmiyor)'
+                   Arayuz = 'Uniwill root\wmi AcpiTest_MULong'
                    Uygulama = 'Monster Kontrol Merkezi|GCUBridge|Uniwill|Control Center'; Kur = $null }
     alienware = @{ Ad = 'Alienware / Dell G';     Sinif = 'AWCCWmiMethodFunction'; Uretici = 'Alienware|Dell';    Model = $null
                    Uygulama = 'Alienware Command Center|AWCC|Alienware Update'; Kur = $null }
@@ -236,8 +237,9 @@ function Show-Marka([string]$kind) {
     $arayuz = if ($m.Sinif) { "root\wmi $($m.Sinif)" } else { $m.Arayuz }
     Info "Cihaz: $($m.Ad) (denetleyici arayüzü: $arayuz)"
     if ($kind -eq 'uniwill') {
-        Info 'Uniwill denetleyici desteği bu sürümde yok: fan eğrisi, denetleyici güç modu, klavye RGB ve Fn tuşları arayüzde "kullanılamaz" görünür, denetleyiciye hiçbir komut gönderilmez'
-        Info 'Çalışacak: canlı izleme, işlemci ve ekran kartı ayarları, performans profilleri (işlemci / ekran kartı / ekran), ses ve ekran'
+        Info 'Çalışacak: güç modu (Ofis / Oyun / Turbo) ve tek bölgeli klavye RGB (yalnızca doğrulanmış kartta), sıcaklık ve fan devri, canlı izleme, işlemci ve ekran kartı ayarları, performans profilleri'
+        Info 'Bu bilgisayarda olmayan (arayüzde "kullanılamaz" görünür): özel fan eğrisi, fan tam hız. Fanları denetleyici kendisi yönetir; klavye parlaklığı Fn tuşlarıyla değişir'
+        Info 'Monster Kontrol Merkezi de güç modunu ve klavye rengini değiştirebilir: ikisi birlikte çalışırsa son seçilen geçerli olur'
     }
     Info 'Yalnızca bu cihaza ait adımlar uygulanır: Monster/Clevo bileşenleri kurulmaz, hiçbir üretici yazılımı kaldırılmaz'
     $apps = @(Get-UreticiUygulamasi $kind)
@@ -797,7 +799,7 @@ try {
         Info 'Yeniden başlatma gerekli: sürücü, hizmet ve Fn tuşu değişiklikleri için kurulumdan sonra bilgisayarı yeniden başlatın'
     } else {
         Ok 'Bu bilgisayarın kendi Control Center / üretici uygulamasına dokunulmadı; ikisi birlikte çalışır'
-        if ($cihaz -in 'diger', 'uniwill') { Info 'Fan eğrisi, denetleyici güç modu ve klavye RGB bu bilgisayarda yok: arayüzde "kullanılamaz" görünür, donanıma komut gönderilmez' }
+        if ($cihaz -eq 'diger') { Info 'Fan eğrisi, denetleyici güç modu ve klavye RGB bu bilgisayarda yok: arayüzde "kullanılamaz" görünür, donanıma komut gönderilmez' }
         Info "Kayıt: $LogFile"
     }
 } catch {

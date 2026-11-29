@@ -162,7 +162,8 @@ class ComWmi:
         return self._submit(self._instances, cls)
 
     def call(self, path, method, inargs=None, outnames=None):
-        """path: 'Sinif.InstanceName="..."' bicimli nesne yolu. inargs: {ad: tamsayi}. Donus {cikis adi: deger}."""
+        """path: 'Sinif.InstanceName="..."' bicimli nesne yolu. inargs: {ad: tamsayi ya da ondalik metin (64 bitlik
+        parametre)}. Donus {cikis adi: deger}."""
         return self._submit(self._call, path, method, dict(inargs or {}), tuple(outnames or ()))
 
     def close(self):
@@ -309,10 +310,19 @@ class ComWmi:
                     raise WmiError("SpawnInstance", hr)
                 for name, value in inargs.items():
                     v = VARIANT()
-                    v.vt = VT_I4
-                    v.u.lVal = int(value)
-                    hr = _vcall(inst, _OBJ_PUT, wt.LPCWSTR, ctypes.c_long, c_void_p, ctypes.c_long)(
-                        inst, name, 0, ctypes.byref(v), 0)
+                    if isinstance(value, str):
+                        # 64 bitlik WMI tamsayilari (uint64 / sint64) VARIANT'ta ondalik metin olarak verilir
+                        # (IWbemClassObject::Put, CIM_UINT64 -> VT_BSTR). Put degeri kopyalar.
+                        with _Bstr(value) as bs:
+                            v.vt = VT_BSTR
+                            v.u.ptr = bs
+                            hr = _vcall(inst, _OBJ_PUT, wt.LPCWSTR, ctypes.c_long, c_void_p, ctypes.c_long)(
+                                inst, name, 0, ctypes.byref(v), 0)
+                    else:
+                        v.vt = VT_I4
+                        v.u.lVal = int(value)
+                        hr = _vcall(inst, _OBJ_PUT, wt.LPCWSTR, ctypes.c_long, c_void_p, ctypes.c_long)(
+                            inst, name, 0, ctypes.byref(v), 0)
                     if hr != 0:
                         raise WmiError("Put %s" % name, hr)
             with _Bstr(path) as bp, _Bstr(method) as bm:

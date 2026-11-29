@@ -57,10 +57,11 @@ def device_text(kind):
     """Clevo dışı bir cihaz için kurulum penceresindeki açıklama."""
     if kind == "uniwill":
         return ("Bu bilgisayar Uniwill tabanlı bir Monster olarak tespit edildi (Monster Kontrol Merkezi / GCUBridge). "
-                "Bu sürüm Uniwill denetleyicisini henüz desteklemiyor: kurulum Monster Kontrol Merkezi'ne, sürücülerine "
-                "ve hizmetlerine dokunmaz, hiçbir şey kaldırılmaz; ikisi birlikte çalışır. Fan eğrisi, denetleyici güç "
-                "modu, klavye RGB ve Fn tuşları arayüzde 'kullanılamaz' görünür ve denetleyiciye komut gönderilmez; "
-                "bunlar için Monster Kontrol Merkezi'ni kullanmaya devam edin.")
+                "Güç modu (Ofis / Oyun / Turbo), klavye rengi, sıcaklık ve fan devri FCUK Control Center'dan "
+                "yönetilir. Kurulum Monster Kontrol Merkezi'ne, sürücülerine ve hizmetlerine dokunmaz, hiçbir şey "
+                "kaldırılmaz; ikisi birlikte çalışır ve bir ayarı son değiştirenin seçimi geçerli olur. Özel fan "
+                "eğrisi ve fan tam hız bu bilgisayarda yoktur; arayüzde 'kullanılamaz' görünür. Klavye parlaklığı "
+                "Fn tuşlarıyla değişir.")
     if kind in MARKA:
         name, app = MARKA[kind]
         return ("Bu bilgisayar %s olarak tespit edildi. Kurulum yalnızca bu cihaza ait adımları uygular: Monster/Clevo "

@@ -544,6 +544,13 @@ def clevo_present():
     kitapligi tasiyabilir; Clevo olmayan bir bilgisayarin denetleyicisine Clevo komutu gondermek fanlari ve
     guc sinirini bilinmeyen bir duruma sokabilir. Bu yuzden denetleyiciye yalnizca aygit varsa dokunulur.
     Denetim yapilamazsa (beklenmeyen API hatasi) False: suphede donanima dokunulmaz."""
+    return acpi_device_present("ACPI\\CLV")
+
+
+def acpi_device_present(prefix):
+    """Ornek kimligi prefix ile baslayan bir ACPI aygiti bu bilgisayarda TAKILI mi (yalnizca kayitli degil)?
+    Ornek: 'ACPI\\CLV' (Clevo koprusu), 'ACPI\\UNIW' (Uniwill). Hata olursa False."""
+    prefix = prefix.upper()
     try:
         sapi = ctypes.WinDLL("setupapi", use_last_error=True)
         sapi.SetupDiGetClassDevsW.argtypes = [c_void_p, wt.LPCWSTR, wt.HWND, wt.DWORD]
@@ -567,7 +574,7 @@ def clevo_present():
                 if not sapi.SetupDiEnumDeviceInfo(h, i, ctypes.byref(d)):
                     return False
                 if sapi.SetupDiGetDeviceInstanceIdW(h, ctypes.byref(d), buf, 400, None) \
-                        and buf.value.upper().startswith("ACPI\\CLV"):
+                        and buf.value.upper().startswith(prefix):
                     return True
                 i += 1
         finally:
@@ -670,8 +677,8 @@ def open_dchu():
 
     HP Omen/Victus kayit defterindeki SMBIOS bilgisiyle en once ayrilir (HP'de Clevo aygit aramasi bile yapilmaz).
     Sonra Clevo koprusu (ACPI CLV aygiti): takiliysa her zaman Clevo yolu secilir (Clevo tabanli Gigabyte/Aorus
-    modelleri dahil). Degilse markalar sirayla denenir: Alienware/Dell, Asus, Lenovo Legion, Lenovo IdeaPad, MSI,
-    Acer, Gigabyte. Her marka kendi tespitini yapar (uretici + model + WMI sinifi) ve kendisi degilse None doner.
+    modelleri dahil). Degilse markalar sirayla denenir: Alienware/Dell, Asus, Uniwill tabanli Monster, Lenovo
+    Legion, Lenovo IdeaPad, MSI, Acer, Gigabyte. Her marka kendi tespitini yapar (uretici + model + WMI sinifi) ve kendisi degilse None doner.
     Kurulumdaki tespit (kurulum.ps1 Get-Cihaz) ayni kurallari kullanir."""
     if vendor_kind() == "hp":
         try:
@@ -728,7 +735,11 @@ def open_dchu():
         import gigabyte_aorus  # GIGABYTE/AORUS VE GB_WMIACPI siniflari
         return gigabyte_aorus.open_backend()
 
-    for fn in (_legion, _ideapad, _msi, _acer, _gigabyte):
+    def _uniwill():
+        import uniwill  # MONSTER + ACPI\UNIW aygiti + AcpiTest_MULong; yalnizca dogrulanmis kartta yazar
+        return uniwill.open_backend()
+
+    for fn in (_uniwill, _legion, _ideapad, _msi, _acer, _gigabyte):
         dev = _try_open(fn)
         if dev is not None:
             return dev
